@@ -1,0 +1,63 @@
+# ---------------------------------------------------------------
+# Private: your passwords, personal details and job history.
+# These stay on your computer only. Each one has an example file
+# that IS uploaded, so others can see the format.
+# ---------------------------------------------------------------
+
+# Gmail App Password, GitHub token          -> example: .env.example
+.env
+*.env
+!.env.example
+
+# Your name, phone, links, salary, signature -> example: profile.example.md
+profile.md
+
+# Your resumes (master copy, original PDF, built PDF/Word) -> example: resume/master.example.md
+resume/*
+!resume/README.md
+!resume/master.example.md
+
+# One folder per kind of job (your resumes + notes) -> example: positions/_TEMPLATE/
+positions/*/
+!positions/_TEMPLATE/
+
+# Every application: emails, JDs, tracker database, backups, daily report, logs
+applications/*
+!applications/.keep
+
+# Emails you sent / liked (used to copy your tone)
+examples/*
+!examples/README.md
+
+# Your own work samples                     -> example: samples/prompt-engineering.example.md
+samples/*
+!samples/README.md
+!samples/*.example.md
+
+# Lessons learned from your edits
+learning/*
+!learning/.keep
+
+# Cached copy of your GitHub repos and READMEs
+github/
+
+# Your own test copies (e.g. a test job description with your email address)
+*.local.md
+
+# Screenshots and scratch files
+Fix/
+.playwright-mcp/
+
+# ---------------------------------------------------------------
+# Generated / installed files
+# ---------------------------------------------------------------
+__pycache__/
+*.pyc
+.opencode/node_modules/
+*.db
+*.db-wal
+*.db-shm
+*.db.bak-*
+.DS_Store
+*.swp
+*~

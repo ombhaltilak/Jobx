@@ -1,0 +1,719 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Jobx – applications dashboard</title>
+<script>
+  // theme: saved choice, default light
+  document.documentElement.dataset.theme = localStorage.getItem("jobx-theme") || "light";
+</script>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="viz-root">
+  <div class="top">
+    <div class="titles">
+      <h1>Job applications</h1>
+      <p class="sub" id="sub">Loading…</p>
+    </div>
+    <button id="themeBtn" class="theme-btn" type="button" aria-label="Switch light or dark theme"></button>
+  </div>
+
+  <nav class="tabs" aria-label="Pages">
+    <a href="/" aria-current="page">Overview</a>
+    <a href="/progress">Selection &amp; rounds <span class="badge" id="progBadge" hidden></span></a>
+  </nav>
+
+  <div class="bar">
+    <label class="field">Date range
+      <select id="range">
+        <option value="7">Last 7 days</option>
+        <option value="30">Last 30 days</option>
+        <option value="90">Last 90 days</option>
+        <option value="month">This month</option>
+        <option value="all" selected>All time</option>
+        <option value="custom">Custom…</option>
+      </select>
+    </label>
+    <label class="field" id="fromWrap" hidden>From <input type="date" id="from"></label>
+    <label class="field" id="toWrap" hidden>To <input type="date" id="to"></label>
+    <label class="field">Show
+      <select id="status">
+        <option value="">Everything</option>
+        <optgroup label="Applications you sent">
+          <option value="g:all">All applications</option>
+          <option value="g:waiting">Waiting for reply (sent + followed up)</option>
+          <option value="sent">Sent, no follow-up yet</option>
+          <option value="followed_up">Followed up</option>
+          <option value="g:replied">Got a reply (any)</option>
+          <option value="replied">Replied, not decided yet</option>
+          <option value="interview">Interview / in process</option>
+          <option value="offer">Selected / offer</option>
+          <option value="rejected">Not selected</option>
+          <option value="no_response">No response</option>
+          <option value="g:undelivered">Failed or bounced</option>
+          <option value="withdrawn">Withdrawn</option>
+          <option value="not_relevant">Not relevant</option>
+          <option value="other">Other (fraud etc.)</option>
+        </optgroup>
+        <optgroup label="Other emails">
+          <option value="v:inbound">Recruiter emails</option>
+          <option value="v:review">Needs your review</option>
+          <option value="v:queue">Scheduled &amp; drafts</option>
+        </optgroup>
+      </select>
+    </label>
+    <label class="field">Position <select id="position"><option value="">All positions</option></select></label>
+    <div class="field">
+      <label for="q">Search</label>
+      <div class="search-wrap">
+        <input id="q" placeholder="Company, role, email" autocomplete="off" role="combobox" aria-autocomplete="list"
+          aria-expanded="false" aria-controls="suggest">
+        <ul id="suggest" class="suggest" role="listbox" hidden></ul>
+      </div>
+    </div>
+    <span class="spacer"></span>
+    <button id="exportBtn" type="button">Export CSV</button>
+    <button id="checkBtn" class="primary" type="button">Check inbox now</button>
+  </div>
+
+  <div class="importbar" id="importBar" hidden role="status" aria-live="polite"></div>
+  <div class="report" id="report"></div>
+  <div class="tiles" id="tiles"></div>
+
+  <div class="card section" id="reviewCard" hidden>
+    <h2>Needs your review <span class="count" id="reviewCount"></span></h2>
+    <p class="hint">Emails you sent from your phone or Gmail web that might be job applications. Check the company and position, then add or dismiss.</p>
+    <div class="items" id="reviewList"></div>
+  </div>
+
+  <div class="card section" id="queueCard" hidden>
+    <h2>Scheduled &amp; drafts <span class="count" id="queueCount"></span></h2>
+    <p class="hint">Scheduled emails are sent by this computer at their time (if it is off, as soon as it is back on).
+      Gmail drafts wait in Gmail &gt; Drafts until you send them; Jobx tracks them after that.</p>
+    <div class="items" id="queueList"></div>
+  </div>
+
+  <div class="card section" id="inboundCard">
+    <div class="card-head">
+      <div>
+        <h2>Recruiter emails <span class="count" id="inboundCount" hidden></span></h2>
+        <p class="hint">Emails recruiters and job portals sent you first (not replies to your applications). Uses the date range and search above.</p>
+      </div>
+      <label class="field">Show
+        <select id="inboundShow"><option value="new">New only</option><option value="all">All</option></select>
+      </label>
+    </div>
+    <div class="items" id="inboundList"></div>
+  </div>
+
+  <div class="grid" id="chartsGrid">
+    <div class="card"><h2>Emails sent</h2><p class="hint" id="timeHint">Per day</p><div class="chart" id="cTime"></div></div>
+    <div class="card"><h2>Where applications stand</h2><p class="hint">Current status of emails sent in this range</p><div class="chart" id="cStatus"></div></div>
+    <div class="card"><h2>Response rate by email style</h2><p class="hint">Share of emails that got any reply</p><div class="chart" id="cStyle"></div></div>
+    <div class="card"><h2>Response rate by position</h2><p class="hint">Share of emails that got any reply</p><div class="chart" id="cPos"></div></div>
+  </div>
+
+  <div class="card" id="tableCard">
+    <h2 id="tableTitle">All applications</h2>
+    <p class="hint">Change a status here if you heard back some other way (phone, LinkedIn).</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Sent</th><th>Company</th><th>Position</th><th>To</th><th>Style</th><th>Status</th><th>Selected?</th><th>Follow-ups</th><th>Last reply / error</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+    <div class="more-rows" id="more" aria-live="polite"></div>
+  </div>
+  <div class="tip" id="tip"></div>
+</div>
+
+<script>
+const STATUS = {
+  sent:        { label: "Sent, waiting", icon: "•", color: "var(--neutral)" },
+  followed_up: { label: "Followed up",   icon: "↻", color: "var(--neutral)" },
+  replied:     { label: "Replied",       icon: "↩", color: "var(--series-1)" },
+  interview:   { label: "Interview",     icon: "✓", color: "var(--good)" },
+  offer:       { label: "Selected / offer", icon: "★", color: "var(--good)" },
+  rejected:    { label: "Not selected",  icon: "✕", color: "var(--critical)" },
+  no_response: { label: "No response",   icon: "–", color: "var(--neutral)" },
+  bounced:     { label: "Bounced",       icon: "!", color: "var(--serious)" },
+  failed:      { label: "Failed to send",icon: "!", color: "var(--serious)" },
+  withdrawn:   { label: "Withdrawn",     icon: "–", color: "var(--neutral)" },
+  not_relevant:{ label: "Not relevant",  icon: "⊘", color: "var(--neutral)" },
+  other:       { label: "Other (flagged)", icon: "⚠", color: "var(--serious)" },
+};
+const OUTCOMES = [["waiting", "Waiting"], ["in_process", "In process"], ["selected", "Selected ★"],
+  ["not_selected", "Not selected"], ["withdrawn", "Withdrawn"], ["not_relevant", "Not relevant"], ["other", "Other (fraud etc.)"]];
+const REASON_ASK = { not_relevant: "Why is it not relevant? (optional)\ne.g. Not my domain: they want Java",
+  other: "What is wrong with this one?\ne.g. Fraud / scam: asked for a training fee" };
+const RESPONDED = new Set(["replied", "interview", "offer", "rejected"]);
+const NOT_DELIVERED = new Set(["failed", "bounced"]);
+let DATA = { apps: [], statuses: [] };
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const day = (iso) => iso ? iso.slice(0, 10) : "";
+const pct = (x) => Math.round(x * 100) + "%";
+const pill = (s) => { const m = STATUS[s] || { label: s, icon: "•", color: "var(--neutral)" };
+  return `<span class="pill"><i style="background:${m.color}">${m.icon}</i>${esc(m.label)}</span>`; };
+
+async function load() {
+  const r = await fetch("/api/data");
+  DATA = await r.json();
+  const ps = $("position"), keep = ps.value || pendingPos; ps.length = 1; pendingPos = "";
+  [...new Set(DATA.apps.map((a) => a.position))].sort().forEach((p) => ps.add(new Option(p, p)));
+  ps.value = keep;
+  render();
+}
+
+function dateBounds() {
+  const v = $("range").value, today = new Date(); today.setHours(0, 0, 0, 0);
+  const iso = (d) => d.toISOString().slice(0, 10);
+  const local = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000);
+  if (v === "all") {
+    const first = [...DATA.apps.map((a) => day(a.sent_at)), ...(DATA.inbound || []).map((m) => day(m.received_at))].sort()[0];
+    return [first || iso(local(today)), iso(local(today))];
+  }
+  if (v === "custom") {
+    const first = DATA.apps.map((a) => day(a.sent_at)).sort()[0] || iso(local(today));
+    let f = $("from").value || first, t = $("to").value || iso(local(today));
+    if (f > t) [f, t] = [t, f];
+    return [f, t];
+  }
+  if (v === "month") return [iso(local(new Date(today.getFullYear(), today.getMonth(), 1))), iso(local(today))];
+  const from = new Date(today); from.setDate(from.getDate() - (Number(v) - 1));
+  return [iso(local(from)), iso(local(today))];
+}
+
+// "Show" menu: a status, a group of statuses (g:...), or another section of the page (v:...)
+const GROUPS = { "g:waiting": ["sent", "followed_up"], "g:replied": ["replied", "interview", "offer", "rejected"],
+  "g:undelivered": ["failed", "bounced"] };
+function statusOk(s) {
+  const v = $("status").value;
+  if (!v || v === "g:all" || v.startsWith("v:")) return true;
+  return GROUPS[v] ? GROUPS[v].includes(s) : s === v;
+}
+function applyView() {
+  const v = $("status").value, all = !v;
+  const only = (id, key, hasItems) => { if (!(all || v === key)) $(id).hidden = true; else if (hasItems !== undefined) $(id).hidden = !hasItems; };
+  only("reviewCard", "v:review", (DATA.review || []).length > 0);
+  only("queueCard", "v:queue", ((DATA.scheduled || []).length + (DATA.drafts || []).length) > 0);
+  only("inboundCard", "v:inbound", true);
+  const appView = !v.startsWith("v:");
+  $("chartsGrid").hidden = !appView;
+  $("tableCard").hidden = !appView;
+  $("tableTitle").textContent = !v || v === "g:all" ? "All applications" : $("status").selectedOptions[0].textContent;
+  document.querySelectorAll(".tile[data-f]").forEach((t) => t.setAttribute("aria-pressed", String(t.dataset.f === v)));
+  if (v === "v:queue" && $("queueCard").hidden) { $("queueCard").hidden = false;
+    $("queueList").innerHTML = `<div class="empty">Nothing scheduled and no Gmail drafts waiting.</div>`; }
+  if (v === "v:review" && $("reviewCard").hidden) { $("reviewCard").hidden = false;
+    $("reviewList").innerHTML = `<div class="empty">Nothing to review.</div>`; }
+}
+
+function filtered(useStatus = true) {
+  const [from, to] = dateBounds(), pos = $("position").value, q = $("q").value.toLowerCase();
+  return DATA.apps.filter((a) => {
+    const d = day(a.sent_at);
+    return d >= from && d <= to && (!useStatus || statusOk(a.status)) && (!pos || a.position === pos) &&
+      (!q || [a.company, a.position, a.email].join(" ").toLowerCase().includes(q));
+  });
+}
+
+function render() {
+  const apps = filtered(), base = filtered(false), [from, to] = dateBounds();
+  lastBounds = [from, to];
+  saveView();
+  // the boxes on top always count everything in the range; click one to show only those
+  const delivered = base.filter((a) => !NOT_DELIVERED.has(a.status));
+  const responded = delivered.filter((a) => RESPONDED.has(a.status));
+  const inter = delivered.filter((a) => a.status === "interview" || a.status === "offer");
+  const waiting = delivered.filter((a) => a.status === "sent" || a.status === "followed_up");
+  const due = base.filter((a) => a.followup_due);
+  const bad = base.filter((a) => NOT_DELIVERED.has(a.status));
+  const outside = DATA.apps.filter((a) => { const d = day(a.sent_at); return d < from || d > to; }).length;
+  $("sub").innerHTML = `${from} to ${to} · ${apps.length} application${apps.length === 1 ? "" : "s"}` +
+    (outside && $("range").value !== "all" ? ` · <b>${outside} more outside this date range</b> <button type="button" class="link" id="showAllTime">Show all time</button>` : "") +
+    ` · updated ${new Date().toLocaleTimeString()}`;
+  const tile = (k, v, n, f) => `<button type="button" class="tile" data-f="${f}" title="Show only these"><div class="k">${k}</div><div class="v">${v}</div><div class="n">${n}</div></button>`;
+  $("tiles").innerHTML = [
+    tile("Emails sent", delivered.length, `${bad.length} failed or bounced`, "g:all"),
+    tile("Response rate", delivered.length ? pct(responded.length / delivered.length) : "–", `${responded.length} got a reply`, "g:replied"),
+    tile("Interviews & offers", inter.length, delivered.length ? `${pct(inter.length / delivered.length)} of sent` : "&nbsp;", "interview"),
+    tile("Rejected", delivered.filter((a) => a.status === "rejected").length, "&nbsp;", "rejected"),
+    tile("Waiting for reply", waiting.length, "sent or followed up", "g:waiting"),
+    tile("Follow-ups due", due.length, "run /followup in OpenCode", "g:waiting"),
+    tile("Recruiter emails", (DATA.inbound || []).filter((m) => m.status === "new" && day(m.received_at) >= from && day(m.received_at) <= to).length, "new, see below", "v:inbound"),
+  ].join("");
+  const nSugg = DATA.progress_suggestions || 0;
+  $("progBadge").hidden = !nSugg; $("progBadge").textContent = nSugg; $("progBadge").title = nSugg + " hiring emails found";
+  renderReview();
+  renderQueue();
+  maybeImport(from);
+  renderInbound(from, to, $("q").value.toLowerCase());
+  timeChart(apps, from, to);
+  hbars($("cStatus"), DATA.statuses.map((s) => ({ label: STATUS[s]?.label || s, icon: STATUS[s],
+    value: apps.filter((a) => a.status === s).length })).filter((d) => d.value > 0), (d) => String(d.value), (d) => `<b>${esc(d.label)}</b><br>${d.value} application${d.value === 1 ? "" : "s"}`);
+  rateChart($("cStyle"), delivered, (a) => a.style ? a.style[0].toUpperCase() + a.style.slice(1) : "Not recorded");
+  rateChart($("cPos"), delivered, (a) => a.position);
+  table(apps);
+  applyView();
+}
+$("more").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-more]"); if (!b) return;
+  shownRows = b.dataset.more === "all" ? Infinity : shownRows + PAGE;
+  table(filtered());
+});
+$("tiles").addEventListener("click", (e) => {
+  const t = e.target.closest(".tile[data-f]"); if (!t) return;
+  $("status").value = $("status").value === t.dataset.f ? "" : t.dataset.f;  // click again = show everything
+  render();
+  ($("status").value.startsWith("v:") ? $("inboundCard") : $("tableCard")).scrollIntoView({ behavior: "smooth", block: "start" });
+});
+
+function rateChart(el, apps, key) {
+  const g = {};
+  apps.forEach((a) => { const k = key(a); (g[k] ||= { n: 0, r: 0, i: 0 }); g[k].n++; if (RESPONDED.has(a.status)) g[k].r++;
+    if (a.status === "interview" || a.status === "offer") g[k].i++; });
+  const data = Object.entries(g).map(([label, v]) => ({ label, value: v.r / v.n, n: v.n, r: v.r, i: v.i }))
+    .sort((a, b) => b.value - a.value || b.n - a.n).slice(0, 10);
+  hbars(el, data, (d) => `${pct(d.value)}  (${d.r}/${d.n})`,
+    (d) => `<b>${esc(d.label)}</b><br>${d.n} sent · ${d.r} replied · ${d.i} interview/offer<br>Response rate ${pct(d.value)}`, 1);
+}
+
+// ---------- import older mail from Gmail when the range goes further back ----------
+const ALL_TIME_DAYS = 365;  // "All time" imports up to one year back
+let importing = false;
+const importTried = new Set();
+const isoDay = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+function importBar(html, err) { const b = $("importBar"); b.hidden = !html; b.classList.toggle("err", !!err); b.innerHTML = html || ""; }
+// first start (new install, new laptop, or after a reset): nothing was read from Gmail yet, so ask how far back
+function firstRun() {
+  if ($("importBar").classList.contains("done")) return;
+  const back = (days) => { const d = new Date(); d.setDate(d.getDate() - days); return isoDay(d); };
+  const today = isoDay(new Date());
+  importBar(`<span><b>Fill your tracker from Gmail.</b> Jobx reads (never changes) the job emails you sent and received.
+    How far back?</span>` + [[90, "3 months"], [180, "6 months"], [365, "1 year"], [730, "2 years"]].map(([d, l]) =>
+    `<button type="button" data-first="${back(d)}" class="${d === 365 ? "primary" : ""}">${l}</button>`).join("") +
+    `<label class="field" style="flex-direction:row;align-items:center;gap:6px">or from <input type="date" id="firstFrom" max="${today}"></label>
+     <button type="button" id="firstGo">Import</button>`);
+  $("importBar").querySelectorAll("[data-first]").forEach((b) => (b.onclick = () => runImport(b.dataset.first, today)));
+  $("firstGo").onclick = () => { const f = $("firstFrom").value; if (f) runImport(f, today); else $("firstFrom").focus(); };
+}
+function maybeImport(from) {
+  const sf = DATA.scanned_from;
+  if (importing) return;
+  if (!sf) { firstRun(); return; }
+  let want = from;
+  if ($("range").value === "all") { const d = new Date(); d.setDate(d.getDate() - ALL_TIME_DAYS); want = isoDay(d); }
+  if (want >= sf) { if (!$("importBar").classList.contains("done")) importBar(""); return; }
+  const until = isoDay(new Date(new Date(sf + "T12:00").getTime() - 86400000));
+  const key = want + ">" + until;
+  if (importTried.has(key)) {
+    importBar(`Job emails before <b>${sf}</b> are not imported yet. <button type="button" id="importBtn" class="primary">Import ${want} to ${until} from Gmail</button>`);
+    $("importBtn").onclick = () => runImport(want, until);
+    return;
+  }
+  importTried.add(key);
+  runImport(want, until);
+}
+async function runImport(f, t) {
+  importing = true;
+  $("importBar").classList.remove("done");
+  importBar(`<span class="spin" aria-hidden="true"></span> Importing job emails from Gmail for <b>${f}</b> to <b>${t}</b>… this can take a minute.`);
+  try {
+    const r = await fetch("/api/import", { method: "POST", headers: { "Content-Type": "application/json", "X-Jobx": "1" },
+      body: JSON.stringify({ from: f, to: t }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || "failed");
+    const n = (re) => (j.report.match(re) || [0, 0])[1];
+    importing = false;
+    await load();
+    importBar(`Imported ${f} to ${t}: <b>${n(/phone \/ Gmail web \((\d+) added/)}</b> applications you sent,
+      <b>${n(/tracked automatically \((\d+)\)/)}</b> applied on job sites,
+      <b>${n(/Recruiter emails \((\d+) new/)}</b> recruiter emails, <b>${n(/(\d+) need your review/)}</b> to review.
+      <button type="button" onclick="importBar('')">OK</button>`);
+    $("importBar").classList.add("done");
+  } catch (e) {
+    importing = false;
+    importBar(`Could not import from Gmail: ${esc(e.message)} <button type="button" id="importRetry">Try again</button>`, true);
+    $("importRetry").onclick = () => runImport(f, t);
+  }
+}
+
+// ---------- review + recruiter emails ----------
+const CATEGORY = {
+  interview: { label: "Interview invite", icon: "✓", color: "var(--good)" },
+  offer: { label: "Offer", icon: "★", color: "var(--good)" },
+  rejection: { label: "Rejection", icon: "✕", color: "var(--critical)" },
+  application_received: { label: "Application received", icon: "✉", color: "var(--series-1)" },
+  outreach: { label: "Recruiter reached out", icon: "☎", color: "var(--series-1)" },
+  other: { label: "Other", icon: "•", color: "var(--neutral)" },
+};
+const noLinks = (t) => String(t ?? "").replace(/https?:\/\/\S+/g, "").replace(/\b(trackingId|refId|lipi)=\S+/gi, "").replace(/-{4,}/g, " ").replace(/\s+/g, " ").trim();
+// long message: show the first n characters, the rest only after "See more"
+function clip(text, n) {
+  const t = noLinks(text);
+  if (t.length <= n + 20) return esc(t);
+  let cut = t.lastIndexOf(" ", n); if (cut < n * 0.6) cut = n;
+  return `<span class="clip"><span class="clip-short">${esc(t.slice(0, cut))}… </span><span class="clip-full" hidden>${esc(t)} </span><button type="button" class="link see-more" aria-expanded="false">See more</button></span>`;
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("button.see-more"); if (!b) return;
+  const box = b.closest(".clip"), open = b.getAttribute("aria-expanded") !== "true";
+  box.querySelector(".clip-short").hidden = open; box.querySelector(".clip-full").hidden = !open;
+  b.setAttribute("aria-expanded", String(open)); b.textContent = open ? "See less" : "See more";
+});
+const catPill = (c) => { const m = CATEGORY[c] || CATEGORY.other;
+  return `<span class="pill"><i style="background:${m.color}">${m.icon}</i>${esc(m.label)}</span>`; };
+function gmailLink(thr) {
+  if (!thr) return "";
+  let hex; try { hex = BigInt(thr).toString(16); } catch { return ""; }
+  const u = DATA.me ? "?authuser=" + encodeURIComponent(DATA.me) : "";
+  return `https://mail.google.com/mail/${u}#all/${hex}`;
+}
+async function post(url, body) {
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", "X-Jobx": "1" }, body: JSON.stringify(body) });
+  if (!r.ok) { alert("Could not save: " + (await r.text())); return false; }
+  await load(); return true;
+}
+function renderReview() {
+  const list = DATA.review || [];
+  $("reviewCard").hidden = !list.length;
+  $("reviewCount").textContent = list.length;
+  $("reviewList").innerHTML = list.map((r) => `<div class="item" data-id="${r.id}">
+    <div>
+      <div class="meta-line"><b>${day(r.sent_at)}</b> · to ${esc(r.to_addr)}</div>
+      <div class="subj">${esc(r.subject)}</div>
+      <div class="snip">${clip(r.snippet, 160)}</div>
+      <div class="why">Why it was flagged: ${esc(r.reasons || "-")}</div>
+      <div class="fields">
+        <input aria-label="Company" placeholder="Company" value="${esc(r.company || "")}" data-f="company">
+        <input aria-label="Position" placeholder="Position" value="${esc(r.position || "")}" data-f="position">
+      </div>
+    </div>
+    <div class="actions">
+      ${r.thread_id ? `<a href="${gmailLink(r.thread_id)}" target="_blank" rel="noopener">Open in Gmail</a>` : ""}
+      <button class="primary" data-act="add">Add to tracker</button>
+      <button data-act="ignore">Not a job email</button>
+    </div></div>`).join("");
+}
+let showAllInbound = false;
+function renderInbound(from, to, q) {
+  const all = (DATA.inbound || []).filter((m) => { const d = day(m.received_at);
+    return d >= from && d <= to && (!q || [m.from_addr, m.from_name, m.company, m.subject, m.position].join(" ").toLowerCase().includes(q)); });
+  const fresh = all.filter((m) => m.status === "new");
+  const pick = $("inboundShow").value === "new" ? fresh : all;
+  const show = showAllInbound ? pick : pick.slice(0, 12);
+  $("inboundCount").hidden = !fresh.length; $("inboundCount").textContent = fresh.length + " new";
+  $("inboundList").innerHTML = show.map((m) => `<div class="item ${m.status !== "new" ? "done" : ""}" data-id="${m.id}">
+    <div>
+      <div class="meta-line">${catPill(m.category)} · <b>${day(m.received_at)}</b> · ${esc(m.from_name || "")} &lt;${esc(m.from_addr)}&gt;
+        ${m.status === "tracked" ? " · <b>tracking</b>" : m.status === "done" ? " · done" : ""}</div>
+      <div class="subj">${esc(m.subject)}</div>
+      <div class="snip">${clip(m.snippet, 160)}</div>
+      ${m.status === "new" ? `<div class="fields">
+        <input aria-label="Company" placeholder="Company" value="${esc(m.company || "")}" data-f="company">
+        <input aria-label="Position" placeholder="Position" value="${esc(m.position || "")}" data-f="position"></div>` : ""}
+    </div>
+    <div class="actions">
+      ${m.thread_id ? `<a href="${gmailLink(m.thread_id)}" target="_blank" rel="noopener">Open in Gmail</a>` : ""}
+      ${m.status === "new" ? `<button class="primary" data-act="track" title="Add to your applications">Track as application</button>
+        <button data-act="done">Done</button>
+        <button data-act="ignore">Ignore</button>
+        <button data-act="ignore_sender" title="Never show emails from this address again">Ignore sender</button>`
+      : m.status === "done" ? `<button data-act="new">Mark as new</button>` : ""}
+    </div></div>`).join("") + (pick.length > show.length
+      ? `<button type="button" class="more" id="moreInbound">Show all ${pick.length}</button>` : "")
+    || `<div class="empty">${$("inboundShow").value === "new" ? "No new recruiter emails in this range." : "No recruiter emails in this range."}</div>`;
+  if ($("moreInbound")) $("moreInbound").onclick = () => { showAllInbound = true; render(); };
+}
+function fmtWhen(iso) { const d = new Date(iso);
+  return d.toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }); }
+function renderQueue() {
+  const sched = DATA.scheduled || [], drafts = DATA.drafts || [];
+  $("queueCard").hidden = !(sched.length + drafts.length);
+  $("queueCount").textContent = sched.length + drafts.length;
+  const files = (a) => (a || []).map((f) => esc(f.split("/").pop())).join(", ") || "no attachments";
+  $("queueList").innerHTML = sched.map((j) => `<div class="item" data-id="${j.id}">
+      <div>
+        <div class="meta-line"><span class="pill"><i style="background:${j.status === "failed" ? "var(--serious)" : "var(--series-1)"}">${j.status === "failed" ? "!" : "⏰"}</i>${j.status === "failed" ? "Scheduled send failed" : j.status === "sending" ? "Sending…" : j.via === "gmail" ? "Scheduled in Gmail" : "Scheduled on this laptop"}</span>
+          · <b>${esc(fmtWhen(j.send_at))}</b> · ${esc(j.kind)} to ${esc(j.to_addr || "")}</div>
+        ${j.via === "gmail" && j.status === "pending" && new Date(j.send_at) < new Date(Date.now() - 10 * 60000)
+          ? `<div class="why">Its time has passed. Gmail has probably sent it; press <b>Check inbox now</b> to confirm. If it is still in Gmail Drafts, the Gmail scheduler script is not running (see README).</div>` : ""}
+        <div class="subj">${esc(j.subject || "")}</div>
+        <div class="snip">${esc(j.company || "")}${j.position ? " / " + esc(j.position) : ""} · ${files(j.attachments)}</div>
+        ${j.status === "failed" && j.result ? `<div class="err">${esc(j.result)}</div>` : ""}
+      </div>
+      <div class="actions">
+        <button class="primary" data-q="send_now">Send now</button>
+        <button data-q="reschedule">Change time</button>
+        <button data-q="cancel">Cancel</button>
+      </div></div>`).join("") +
+    drafts.map((d) => `<div class="item">
+      <div>
+        <div class="meta-line"><span class="pill"><i style="background:var(--neutral)">✎</i>Gmail draft</span>
+          · saved <b>${esc(fmtWhen(d.saved_at))}</b> · ${esc(d.kind)} to ${esc(d.to_addr || "")}</div>
+        <div class="subj">${esc(d.subject || "")}</div>
+        <div class="snip">${esc(d.company || "")}${d.position ? " / " + esc(d.position) : ""} · ${files(d.attachments)}</div>
+      </div>
+      <div class="actions"><a href="https://mail.google.com/mail/${DATA.me ? "?authuser=" + encodeURIComponent(DATA.me) : ""}#drafts" target="_blank" rel="noopener">Open Gmail Drafts</a></div>
+    </div>`).join("");
+}
+$("queueList").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-q]"); if (!b) return;
+  const id = b.closest(".item").dataset.id, act = b.dataset.q;
+  if (act === "cancel" && !confirm("Cancel this scheduled email? It will not be sent." +
+    (DATA.scheduled.find((x) => String(x.id) === id)?.via === "gmail" ? " It stays in Gmail Drafts as a normal draft." : ""))) return;
+  if (act === "send_now" && !confirm("Send this email right now?")) return;
+  let send_at;
+  if (act === "reschedule") {
+    const j = DATA.scheduled.find((x) => String(x.id) === id);
+    send_at = prompt("New time (YYYY-MM-DDTHH:MM, 24h):", j.send_at); if (!send_at) return;
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(send_at)) { alert("Use the format 2026-11-27T09:30"); return; }
+  }
+  b.disabled = true; b.textContent = act === "send_now" ? "Sending…" : b.textContent;
+  const r = await fetch("/api/scheduled", { method: "POST", headers: { "Content-Type": "application/json", "X-Jobx": "1" },
+    body: JSON.stringify({ id, action: act, send_at }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) alert((j.result || j.error || "Failed") + "");
+  await load();
+});
+function itemFields(btn) { const box = btn.closest(".item"); const v = {};
+  box.querySelectorAll("input[data-f]").forEach((i) => (v[i.dataset.f] = i.value.trim())); return [box.dataset.id, v]; }
+$("reviewList").addEventListener("click", async (e) => { const b = e.target.closest("button[data-act]"); if (!b) return;
+  const [id, v] = itemFields(b); b.disabled = true; await post("/api/review", { id, action: b.dataset.act, ...v }); });
+$("inboundList").addEventListener("click", async (e) => { const b = e.target.closest("button[data-act]"); if (!b) return;
+  const [id, v] = itemFields(b);
+  if (b.dataset.act === "ignore_sender" && !confirm("Never show emails from this sender again?")) return;
+  b.disabled = true; await post("/api/inbound", { id, action: b.dataset.act, ...v }); });
+$("inboundShow").addEventListener("change", render);
+
+// ---------- charts ----------
+const tip = $("tip");
+function showTip(e, html) { tip.innerHTML = html; tip.style.display = "block";
+  const x = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8), y = Math.min(e.clientY + 14, innerHeight - tip.offsetHeight - 8);
+  tip.style.left = x + "px"; tip.style.top = y + "px"; }
+function hideTip() { tip.style.display = "none"; }
+const NS = "http://www.w3.org/2000/svg";
+function el(tag, attrs, parent) { const n = document.createElementNS(NS, tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]); parent && parent.appendChild(n); return n; }
+function roundTop(x, y, w, h, r) { r = Math.min(r, w / 2, h); if (h <= 0) return "";
+  return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`; }
+function roundRight(x, y, w, h, r) { r = Math.min(r, h / 2, w); if (w <= 0) return "";
+  return `M${x},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h - r}Q${x + w},${y + h} ${x + w - r},${y + h}H${x}Z`; }
+function niceMax(v) { if (v <= 4) return Math.max(v, 1) <= 2 ? 2 : 4; const p = 10 ** Math.floor(Math.log10(v));
+  for (const m of [1, 2, 2.5, 5, 10]) if (m * p >= v) return m * p; return 10 * p; }
+
+function timeChart(apps, from, to) {
+  const box = $("cTime"); box.innerHTML = "";
+  const start = new Date(from + "T00:00:00"), end = new Date(to + "T00:00:00");
+  const days = Math.round((end - start) / 864e5) + 1;
+  const unit = days > 400 ? "month" : days > 45 ? "week" : "day";
+  const weekly = unit !== "day";
+  $("timeHint").textContent = { day: "Per day", week: "Per week (Monday start)", month: "Per month" }[unit] + " · hover a bar for details";
+  const buckets = []; const idx = {};
+  const keyOf = (d) => { const x = new Date(d);
+    if (unit === "week") x.setDate(x.getDate() - (x.getDay() + 6) % 7);
+    if (unit === "month") x.setDate(1);
+    return x.toLocaleDateString("en-CA"); };
+  for (let d = new Date(keyOf(start) + "T00:00:00"); d <= end && buckets.length < 400;) {
+    const k = keyOf(d); idx[k] = buckets.length; buckets.push({ k, sent: 0, resp: 0, fail: 0 });
+    if (unit === "day") d.setDate(d.getDate() + 1); else if (unit === "week") d.setDate(d.getDate() + 7); else d.setMonth(d.getMonth() + 1);
+  }
+  apps.forEach((a) => { const k = keyOf(new Date(day(a.sent_at) + "T00:00:00")); const b = buckets[idx[k]]; if (!b) return;
+    if (NOT_DELIVERED.has(a.status)) b.fail++; else { b.sent++; if (RESPONDED.has(a.status)) b.resp++; } });
+  if (!apps.length) { box.innerHTML = `<div class="empty">No emails in this range yet.</div>`; return; }
+  const W = box.clientWidth || 500, H = 240, m = { l: 34, r: 8, t: 10, b: 28 };
+  const iw = W - m.l - m.r, ih = H - m.t - m.b, max = niceMax(Math.max(...buckets.map((b) => b.sent)));
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": "Emails sent over time" }, box);
+  const ticks = max <= 4 ? max : 4;
+  for (let i = 0; i <= ticks; i++) { const v = (max / ticks) * i, y = m.t + ih - (v / max) * ih;
+    el("line", { x1: m.l, x2: W - m.r, y1: y, y2: y, stroke: i ? "var(--grid)" : "var(--axis)", "stroke-width": 1 }, svg);
+    el("text", { x: m.l - 6, y: y + 4, "text-anchor": "end" }, svg).textContent = Number.isInteger(v) ? v : v.toFixed(1); }
+  const slot = iw / buckets.length, bw = Math.max(2, Math.min(28, slot - 2));
+  const every = Math.ceil(buckets.length / Math.max(1, Math.floor(iw / 64)));
+  buckets.forEach((b, i) => {
+    const x = m.l + i * slot + (slot - bw) / 2, h = (b.sent / max) * ih;
+    if (h > 0) el("path", { d: roundTop(x, m.t + ih - h, bw, h, 4), fill: "var(--series-1)" }, svg);
+    if (i % every === 0) el("text", { x: m.l + i * slot + slot / 2, y: H - 8, "text-anchor": "middle" }, svg).textContent =
+      new Date(b.k + "T00:00:00").toLocaleDateString(undefined, unit === "month" ? { month: "short", year: "2-digit" } : { day: "numeric", month: "short" });
+    const hit = el("rect", { x: m.l + i * slot, y: m.t, width: slot, height: ih, fill: "transparent" }, svg);
+    const dt = new Date(b.k + "T00:00:00");
+    const label = unit === "month" ? dt.toLocaleDateString(undefined, { month: "long", year: "numeric" })
+      : (weekly ? "Week of " : "") + dt.toLocaleDateString(undefined, { weekday: weekly ? undefined : "short", day: "numeric", month: "short", year: "numeric" });
+    hit.addEventListener("mousemove", (e) => { hit.setAttribute("fill", "var(--hover)");
+      showTip(e, `<b>${label}</b><br>${b.sent} sent · ${b.resp} replied so far${b.fail ? `<br>${b.fail} failed or bounced` : ""}`); });
+    hit.addEventListener("mouseleave", () => { hit.setAttribute("fill", "transparent"); hideTip(); });
+  });
+}
+
+function hbars(box, data, valueText, tipHtml, fixedMax) {
+  box.innerHTML = "";
+  if (!data.length) { box.innerHTML = `<div class="empty">Nothing to show for this range.</div>`; return; }
+  const W = box.clientWidth || 500, row = 34, H = data.length * row + 4, lw = Math.min(190, W * 0.38), vw = 100;
+  const iw = W - lw - vw, max = fixedMax || Math.max(...data.map((d) => d.value));
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img" }, box);
+  data.forEach((d, i) => {
+    const y = i * row + 6, h = row - 12, w = max ? (d.value / max) * iw : 0;
+    const t = el("text", { x: 0, y: y + h / 2 + 4, class: "ink" }, svg);
+    let lab = d.label; t.textContent = lab;
+    while (t.getComputedTextLength && t.getComputedTextLength() > lw - 10 && lab.length > 3) { lab = lab.slice(0, -2); t.textContent = lab + "…"; }
+    el("rect", { x: lw, y, width: iw, height: h, rx: 4, fill: "var(--track)" }, svg);
+    if (w > 0) el("path", { d: roundRight(lw, y, Math.max(w, 3), h, 4), fill: "var(--series-1)" }, svg);
+    el("text", { x: lw + iw + 8, y: y + h / 2 + 4, class: "ink" }, svg).textContent = valueText(d);
+    const hit = el("rect", { x: 0, y: i * row, width: W, height: row, fill: "transparent" }, svg);
+    hit.addEventListener("mousemove", (e) => showTip(e, tipHtml(d)));
+    hit.addEventListener("mouseleave", hideTip);
+  });
+}
+
+// ---------- table ----------
+// the table shows 100 rows at a time; "Show more" adds the next 100
+const PAGE = 100;
+let shownRows = PAGE, lastFilterKey = "";
+function table(allApps) {
+  const key = ["range", "from", "to", "status", "position", "q"].map((id) => $(id).value).join("|");
+  if (key !== lastFilterKey) { shownRows = PAGE; lastFilterKey = key; }   // new filter: start from the top again
+  const apps = allApps.slice(0, shownRows), left = allApps.length - apps.length;
+  $("more").innerHTML = left > 0
+    ? `Showing ${apps.length} of ${allApps.length} · <button type="button" data-more="${PAGE}">Show ${Math.min(PAGE, left)} more</button>
+       <button type="button" data-more="all">Show all</button>`
+    : allApps.length > PAGE ? `Showing all ${allApps.length}` : "";
+  $("rows").innerHTML = apps.map((a) => `<tr>
+    <td class="num">${day(a.sent_at)}</td>
+    <td class="company">${esc(a.company)} <button class="link" data-edit="${a.id}" aria-label="Edit company and position">Edit</button>
+      ${a.source && a.source !== "jobx" ? `<div class="src">from ${esc(a.source)}</div>` : ""}</td>
+    <td>${esc(a.position)}</td>
+    <td>${esc(a.email)}</td>
+    <td>${esc(a.style || "–")}</td>
+    <td>${pill(a.status)}<br><select data-id="${a.id}" aria-label="Change status">
+      ${DATA.statuses.map((s) => `<option value="${s}" ${s === a.status ? "selected" : ""}>${esc(STATUS[s]?.label || s)}</option>`).join("")}
+    </select></td>
+    <td><select class="result" data-outcome="${a.id}" aria-label="Selected or not">
+      ${OUTCOMES.map(([v, l]) => `<option value="${v}" ${v === a.outcome ? "selected" : ""}>${l}</option>`).join("")}</select>
+      ${a.reason ? `<div class="reason-mini"><b>${a.status === "other" ? "⚠ " : ""}Why:</b> ${clip(a.reason, 60)}</div>` : ""}
+      ${a.rounds_total ? `<div class="rounds-mini"><a href="/progress#app-${a.id}">${a.rounds_cleared}/${a.rounds_total} rounds cleared</a></div>` : ""}</td>
+    <td class="num">${a.followups}${a.followup_due ? '<span class="due">due</span>' : ""}</td>
+    <td>${a.error ? `<div class="err">${clip(a.error, 90)}</div>` : ""}${a.last_reply_at ? `<div class="snip"><b>${day(a.last_reply_at)}</b> ${esc(a.last_reply_from)}<br>${clip(a.last_reply_snippet, 70)}</div>` : (a.error ? "" : '<span class="snip">–</span>')}</td>
+  </tr>`).join("") || `<tr><td colspan="9" class="empty">No applications in this range.</td></tr>`;
+  $("rows").querySelectorAll("button[data-edit]").forEach((b) => b.addEventListener("click", async () => {
+    const a = DATA.apps.find((x) => String(x.id) === b.dataset.edit);
+    const company = prompt("Company:", a.company); if (company === null) return;
+    const position = prompt("Position:", a.position); if (position === null) return;
+    await post("/api/edit", { id: a.id, company, position });
+  }));
+  $("rows").querySelectorAll("select[data-outcome]").forEach((s) => s.addEventListener("change", async () => {
+    let reason = null;
+    if (REASON_ASK[s.value]) {   // ask why; Cancel keeps the old choice
+      const a = DATA.apps.find((x) => String(x.id) === s.dataset.outcome);
+      reason = prompt(REASON_ASK[s.value], a.outcome === s.value ? a.reason || "" : "");
+      if (reason === null || (s.value === "other" && !reason.trim())) { s.value = a.outcome; return; }
+    }
+    s.disabled = true;
+    await post("/api/outcome", { id: s.dataset.outcome, outcome: s.value, reason });
+  }));
+  $("rows").querySelectorAll("select[data-id]").forEach((s) => s.addEventListener("change", async () => {
+    if (REASON_ASK[s.value]) {   // same as the "Selected?" choice: ask why and keep the reason
+      const a = DATA.apps.find((x) => String(x.id) === s.dataset.id);
+      const reason = prompt(REASON_ASK[s.value], "");
+      if (reason === null || (s.value === "other" && !reason.trim())) { s.value = a.status; return; }
+      return post("/api/outcome", { id: s.dataset.id, outcome: s.value, reason });
+    }
+    const note = prompt("Optional note for this change (e.g. 'call on Monday'):") || "";
+    const r = await fetch("/api/status", { method: "POST", headers: { "Content-Type": "application/json", "X-Jobx": "1" },
+      body: JSON.stringify({ id: s.dataset.id, status: s.value, note }) });
+    if (!r.ok) alert("Could not save: " + (await r.text()));
+    load();
+  }));
+}
+
+// ---------- controls ----------
+let lastBounds = null;
+$("range").addEventListener("change", () => { const c = $("range").value === "custom";
+  if (c && lastBounds && !$("from").value && !$("to").value) { $("from").value = lastBounds[0]; $("to").value = lastBounds[1]; }
+  $("fromWrap").hidden = $("toWrap").hidden = !c; render(); });
+["from", "to", "status", "position"].forEach((id) => $(id).addEventListener("change", render));
+// ---------- search suggestions from history ----------
+let sugItems = [], sugActive = -1;
+function suggestionIndex() {
+  const map = new Map();
+  const add = (kind, value, a) => { if (!value) return; const key = kind + "|" + value.toLowerCase();
+    const cur = map.get(key) || { kind, value, n: 0, last: "" }; cur.n++; if (day(a.sent_at) > cur.last) cur.last = day(a.sent_at); map.set(key, cur); };
+  DATA.apps.forEach((a) => { add("Company", a.company, a); add("Position", a.position, a); add("Email", a.email, a); });
+  return [...map.values()];
+}
+function highlight(text, q) { const i = text.toLowerCase().indexOf(q.toLowerCase());
+  return i < 0 ? esc(text) : esc(text.slice(0, i)) + "<mark>" + esc(text.slice(i, i + q.length)) + "</mark>" + esc(text.slice(i + q.length)); }
+function openSuggest(show) { $("suggest").hidden = !show; $("q").setAttribute("aria-expanded", String(show)); }
+function showSuggest() {
+  const q = $("q").value.trim(), ql = q.toLowerCase();
+  if (!q) { openSuggest(false); return; }
+  const order = { Company: 0, Position: 1, Email: 2 };
+  sugItems = suggestionIndex().filter((s) => s.value.toLowerCase().includes(ql) && s.value.toLowerCase() !== ql)
+    .sort((a, b) => (b.value.toLowerCase().startsWith(ql) - a.value.toLowerCase().startsWith(ql)) || order[a.kind] - order[b.kind] || b.n - a.n || a.value.localeCompare(b.value))
+    .slice(0, 8);
+  sugActive = -1;
+  $("suggest").innerHTML = sugItems.length
+    ? sugItems.map((s, i) => `<li role="option" id="sug-${i}" data-i="${i}" aria-selected="false">
+        <span class="kind">${s.kind}</span><span class="val">${highlight(s.value, q)}</span>
+        <span class="meta">${s.n} applied · last ${s.last}</span></li>`).join("")
+    : `<li class="none" aria-disabled="true">No match in your history</li>`;
+  openSuggest(true);
+}
+function moveActive(d) {
+  if (!sugItems.length) return;
+  sugActive = (sugActive + d + sugItems.length) % sugItems.length;
+  $("suggest").querySelectorAll("li[role=option]").forEach((li, i) => li.setAttribute("aria-selected", String(i === sugActive)));
+  $("q").setAttribute("aria-activedescendant", "sug-" + sugActive);
+  $("sug-" + sugActive)?.scrollIntoView({ block: "nearest" });
+}
+function pick(i) { const s = sugItems[i]; if (!s) return; $("q").value = s.value; openSuggest(false); render(); }
+$("q").addEventListener("input", () => { render(); showSuggest(); });
+$("q").addEventListener("focus", showSuggest);
+$("q").addEventListener("keydown", (e) => {
+  if (e.key === "ArrowDown") { e.preventDefault(); if ($("suggest").hidden) showSuggest(); moveActive(1); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); moveActive(-1); }
+  else if (e.key === "Enter") { if (sugActive >= 0) { e.preventDefault(); pick(sugActive); } else openSuggest(false); }
+  else if (e.key === "Escape") { if (!$("suggest").hidden) openSuggest(false); else { $("q").value = ""; render(); } }
+});
+$("suggest").addEventListener("mousedown", (e) => { const li = e.target.closest("li[role=option]"); if (li) { e.preventDefault(); pick(+li.dataset.i); } });
+$("q").addEventListener("blur", () => setTimeout(() => openSuggest(false), 100));
+$("exportBtn").addEventListener("click", () => { location.href = "/api/export.csv"; });
+$("checkBtn").addEventListener("click", async () => {
+  const b = $("checkBtn"); b.disabled = true; b.textContent = "Checking inbox…";
+  try {
+    const r = await fetch("/api/check", { method: "POST", headers: { "X-Jobx": "1" } });
+    const j = await r.json();
+    $("report").style.display = "block";
+    $("report").textContent = r.ok ? j.report : "Check failed: " + (j.error || "unknown error");
+    await load();
+  } finally { b.disabled = false; b.textContent = "Check inbox now"; }
+});
+function paintThemeBtn() { const d = document.documentElement.dataset.theme === "dark";
+  $("themeBtn").textContent = d ? "☀  Light mode" : "☾  Dark mode"; }
+$("themeBtn").addEventListener("click", () => { const r = document.documentElement;
+  r.dataset.theme = r.dataset.theme === "dark" ? "light" : "dark";
+  localStorage.setItem("jobx-theme", r.dataset.theme); paintThemeBtn(); render(); });
+paintThemeBtn();
+// remember your filters when the page is refreshed (only in this browser)
+const VIEW_KEYS = ["range", "from", "to", "status", "inboundShow"];
+let savedView = {};
+try { savedView = JSON.parse(localStorage.getItem("jobx-view") || "{}") || {}; } catch { savedView = {}; }
+VIEW_KEYS.forEach((k) => { const v = savedView[k], el = $(k);
+  if (v == null || !el) return;
+  if (el.tagName !== "SELECT" || [...el.options].some((o) => o.value === v)) el.value = v; });
+$("fromWrap").hidden = $("toWrap").hidden = $("range").value !== "custom";
+let pendingPos = savedView.position || "";
+function saveView() {
+  try { localStorage.setItem("jobx-view", JSON.stringify(Object.fromEntries([...VIEW_KEYS, "position"].map((k) => [k, $(k).value])))); } catch {}
+}
+$("sub").addEventListener("click", (e) => {
+  if (e.target.id !== "showAllTime") return;
+  $("range").value = "all"; $("fromWrap").hidden = $("toWrap").hidden = true; render();
+});
+let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(render, 150); });
+load();
+setInterval(load, 60000);
+</script>
+</body>
+</html>

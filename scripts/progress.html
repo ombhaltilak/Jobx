@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Jobx – selection &amp; rounds</title>
+<script>document.documentElement.dataset.theme = localStorage.getItem("jobx-theme") || "light";</script>
+<link rel="stylesheet" href="/style.css">
+<script src="/autocomplete.js"></script>
+<style>
+.outcome { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.outcome label { position: relative; padding: 6px 12px; font-size: 13px; font-weight: 600; cursor: pointer; color: var(--text-secondary);
+  border-right: 1px solid var(--border); background: var(--surface-1); }
+.outcome label:last-child { border-right: 0; }
+.outcome input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+.outcome label:hover { background: var(--hover); color: var(--text-primary); }
+.outcome input:focus-visible + span { outline: 2px solid var(--series-1); outline-offset: 2px; }
+.outcome label.on { color: #fff; }
+.outcome label.on[data-v="waiting"] { background: var(--neutral); }
+.outcome label.on[data-v="in_process"] { background: var(--series-1); }
+.outcome label.on[data-v="selected"] { background: var(--good); }
+.outcome label.on[data-v="not_selected"] { background: var(--critical); }
+.outcome label.on[data-v="withdrawn"] { background: var(--neutral); }
+.outcome label.on[data-v="not_relevant"] { background: var(--neutral); }
+.outcome label.on[data-v="other"] { background: var(--serious); }
+.reason-form { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2, var(--hover)); }
+.reason-form .rf-title { font-weight: 600; font-size: 13.5px; margin-bottom: 8px; }
+.reason-form .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.reason-form .chip { min-height: 0; padding: 4px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; }
+.reason-form .chip[aria-pressed="true"] { background: var(--series-1); color: #fff; border-color: transparent; }
+.reason-form input[data-reason] { width: 100%; max-width: 560px; }
+.reason-form .rf-actions { display: flex; gap: 8px; margin-top: 8px; }
+.reason-form .rf-err { color: var(--critical); font-size: 12.5px; margin-top: 6px; }
+.reason-line { margin-top: 8px; font-size: 13px; color: var(--text-secondary); }
+.reason-line.other { color: var(--text-primary); }
+.reason-line.other b::before { content: "⚠ "; color: var(--serious); }
+.job { border: 1px solid var(--border); border-radius: 14px; background: var(--surface-1); padding: 14px 16px; margin-bottom: 12px; }
+.job.flash { outline: 3px solid var(--series-1); outline-offset: 2px; }
+.job-head { display: flex; gap: 12px 18px; align-items: flex-start; flex-wrap: wrap; }
+.job-head .who { flex: 1; min-width: 220px; }
+.job-head .co { font-size: 17px; font-weight: 700; }
+.job-head .pos { color: var(--text-primary); font-weight: 500; }
+.job-head .meta { font-size: 12.5px; color: var(--text-muted); margin-top: 2px; }
+.prog { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; color: var(--text-secondary); }
+.steps { display: flex; gap: 3px; }
+.steps i { width: 26px; height: 8px; border-radius: 4px; background: var(--border); }
+.steps i.cleared { background: var(--good); }
+.steps i.not_cleared { background: var(--critical); }
+.steps i.scheduled, .steps i.waiting_result { background: var(--series-1); opacity: .45; }
+table.rounds { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13.5px; }
+table.rounds th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-secondary);
+  font-weight: 700; padding: 4px 6px; border-bottom: 1px solid var(--border); }
+table.rounds td { padding: 5px 6px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+table.rounds tr:last-child td { border-bottom: 0; }
+table.rounds input, table.rounds select { min-height: 32px; padding: 4px 8px; font-size: 13px; width: 100%; }
+table.rounds .n { width: 28px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+table.rounds .dt { width: 150px; } table.rounds .res { width: 170px; } table.rounds .x { width: 40px; text-align: right; }
+.src-email { font-size: 11px; font-weight: 700; color: var(--series-1); white-space: nowrap; }
+.addrow td { background: var(--surface-2); }
+.del { border: 0; background: none; color: var(--text-muted); font-size: 18px; min-height: 0; padding: 2px 6px; }
+.del:hover { color: var(--critical); background: none; }
+.togglerounds { margin-top: 10px; }
+.group { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; background: var(--surface-2); margin-bottom: 10px; }
+.group-head { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.group-head input { min-height: 34px; padding: 5px 9px; font-size: 13.5px; width: 200px; }
+.group-head .sp { flex: 1; }
+.group ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.group li { font-size: 13px; padding: 4px 0; color: var(--text-secondary); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.group li b { color: var(--text-primary); font-weight: 600; }
+.group li a { color: var(--link); }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; align-items: end; }
+.form-grid input, .form-grid select { width: 100%; }
+@media (max-width: 760px) { table.rounds .dt, table.rounds .res { width: auto; } table.rounds th:nth-child(5), table.rounds td:nth-child(5) { display: none; } }
+</style>
+</head>
+<body>
+<div class="viz-root">
+  <div class="top">
+    <div class="titles">
+      <h1>Selection &amp; rounds</h1>
+      <p class="sub" id="sub">Loading…</p>
+    </div>
+    <button id="themeBtn" class="theme-btn" type="button" aria-label="Switch light or dark theme"></button>
+  </div>
+
+  <nav class="tabs" aria-label="Pages">
+    <a href="/">Overview</a>
+    <a href="/progress" aria-current="page">Selection &amp; rounds</a>
+  </nav>
+
+  <div class="tiles" id="tiles"></div>
+
+  <div class="bar">
+    <label class="field">Show
+      <select id="show">
+        <option value="all" selected>All companies</option>
+        <option value="active">In process + selected</option>
+        <option value="in_process">In process</option>
+        <option value="selected">Selected</option>
+        <option value="not_selected">Not selected</option>
+        <option value="waiting">Waiting for reply</option>
+        <option value="withdrawn">Withdrawn</option>
+        <option value="not_relevant">Not relevant</option>
+        <option value="other">Other (fraud etc.)</option>
+      </select>
+    </label>
+    <div class="field"><label for="q">Search</label>
+      <input id="q" placeholder="Company, role or recruiter email" style="width:300px"></div>
+    <span class="spacer"></span>
+    <button id="addCompanyBtn" class="primary" type="button" aria-expanded="false" aria-controls="addCompany">+ Add company</button>
+  </div>
+
+  <div class="card section" id="addCompany" hidden>
+    <h2>Add a company</h2>
+    <p class="hint">For jobs you applied to outside email: LinkedIn, Naukri, a company website, a referral or a campus drive.</p>
+    <form id="companyForm" class="form-grid">
+      <label class="field">Company <input name="company" required></label>
+      <label class="field">Position <input name="position" required></label>
+      <label class="field">Applied on <input name="applied_at" type="date"></label>
+      <label class="field">Applied via
+        <select name="via"><option>LinkedIn</option><option>Naukri</option><option>Company website</option>
+          <option>Referral</option><option>Campus / drive</option><option>Other</option></select></label>
+      <label class="field">Recruiter email (optional) <input name="email" type="email"></label>
+      <p class="hint" id="knownCompany" hidden style="grid-column: 1 / -1; margin: 0"></p>
+      <div><button class="primary" type="submit">Save</button> <button type="button" id="cancelCompany">Cancel</button></div>
+    </form>
+  </div>
+
+  <div class="card section" id="suggCard" hidden>
+    <h2>Found in your email <span class="count" id="suggCount"></span></h2>
+    <p class="hint">Interview invites, assessments, offers and rejections from companies you are not tracking yet.
+      <b>Add</b> creates the company here with its rounds and result. Fix the name first if it is wrong
+      (for example an agency name instead of the company).</p>
+    <div id="suggList"></div>
+  </div>
+
+  <div id="jobs"></div>
+</div>
+
+<datalist id="roundNames"></datalist>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const day = (iso) => (iso ? iso.slice(0, 10) : "");
+const OUTCOMES = [["waiting", "Waiting"], ["in_process", "In process"], ["selected", "Selected"],
+  ["not_selected", "Not selected"], ["withdrawn", "Withdrawn"], ["not_relevant", "Not relevant"], ["other", "Other"]];
+// quick picks; the text box adds details, saved as "Pick: details"
+const REASONS = {
+  not_relevant: ["Not my domain", "Needs more experience", "Wrong location", "Salary too low", "Bond / service agreement", "Unpaid"],
+  other: ["Fraud / scam", "Asked me to pay", "Fake recruiter", "Spam / mass mail", "Duplicate", "Job closed"],
+};
+let reasonFor = null;            // {id, outcome}: card whose reason box is open
+const RESULTS = { scheduled: "Upcoming", waiting_result: "Waiting for result", cleared: "Cleared ✓",
+  not_cleared: "Not cleared ✕", skipped: "Skipped" };
+const CAT = { interview: ["Interview / test", "var(--good)", "✓"], offer: ["Offer", "var(--good)", "★"],
+  rejection: ["Rejection", "var(--critical)", "✕"] };
+const ORDER = { in_process: 0, selected: 1, waiting: 2, not_selected: 3, withdrawn: 4, not_relevant: 5, other: 6 };
+let DATA = { apps: [], suggestions: [] };
+const open = new Set();          // cards whose rounds table is open
+let showAllSugg = false;
+const DEFAULT_ROUNDS = ["Online assessment", "Screening call", "Technical round 1", "Technical round 2", "Assignment",
+  "Group discussion", "Managerial round", "HR round", "Recruitment drive", "Interview"];
+const hist = () => DATA.history || [];
+// suggestions for a field, ranking entries seen with the company typed in the form first
+const histFor = (kind, company) => () => hist().filter((h) => h.kind === kind)
+  .map((h) => ({ ...h, boost: !!company && h.companies.includes(company().trim().toLowerCase()) }));
+const matchQ = (text) => { const q = $("q").value.trim().toLowerCase(); return !q || String(text).toLowerCase().includes(q); };
+
+async function api(url, body) {
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", "X-Jobx": "1" }, body: JSON.stringify(body) });
+  if (!r.ok) { alert("Could not save: " + ((await r.json().catch(() => ({}))).error || r.status)); return null; }
+  return r.json();
+}
+async function load() {
+  DATA = await (await fetch("/api/progress")).json();
+  render();
+}
+function gmail(thr) {
+  if (!thr) return "";
+  try { return `https://mail.google.com/mail/${DATA.me ? "?authuser=" + encodeURIComponent(DATA.me) : ""}#all/${BigInt(thr).toString(16)}`; }
+  catch { return ""; }
+}
+
+function render() {
+  const apps = DATA.apps;
+  const count = (o) => apps.filter((a) => a.outcome === o).length;
+  const rounds = apps.flatMap((a) => a.rounds);
+  const tile = (k, v, n) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="n">${n}</div></div>`;
+  $("tiles").innerHTML = [
+    tile("In process", count("in_process"), "interviews or tests going on"),
+    tile("Selected", count("selected"), "offers"),
+    tile("Not selected", count("not_selected"), "rejections"),
+    tile("Waiting", count("waiting"), "no news yet"),
+    tile("Rounds cleared", `${rounds.filter((r) => r.result === "cleared").length}<small style="font-size:16px;color:var(--text-muted)"> / ${rounds.length}</small>`,
+      `${rounds.filter((r) => r.result === "scheduled").length} upcoming`),
+  ].join("");
+  $("sub").textContent = `${apps.length} companies · updated ${new Date().toLocaleTimeString()}`;
+  $("roundNames").innerHTML = [...new Set([...DEFAULT_ROUNDS, ...hist().filter((h) => h.kind === "Round").map((h) => h.value)])]
+    .map((n) => `<option value="${esc(n)}">`).join("");
+  renderSuggestions();
+  renderJobs();
+}
+
+// ---------- found in your email ----------
+function groups() {
+  const g = new Map();
+  for (const s of DATA.suggestions.filter((s) => matchQ([s.company, s.position, s.from_addr, s.subject].join(" ")))) {
+    const key = (s.company || s.from_addr).toLowerCase().trim();
+    if (!g.has(key)) g.set(key, []);
+    g.get(key).push(s);
+  }
+  return [...g.values()];
+}
+function renderSuggestions() {
+  const gs = groups();
+  $("suggCard").hidden = !gs.length;
+  $("suggCount").textContent = gs.length + (gs.length === 1 ? " company" : " companies");
+  const show = showAllSugg ? gs : gs.slice(0, 6);
+  $("suggList").innerHTML = show.map((g) => {
+    const ids = g.slice().sort((a, b) => a.received_at.localeCompare(b.received_at)).map((s) => s.id);
+    const pos = (g.find((s) => s.position) || {}).position || "";
+    return `<div class="group" data-ids="${ids.join(",")}">
+      <div class="group-head">
+        <input aria-label="Company" data-f="company" value="${esc(g[0].company || "")}" placeholder="Company">
+        <input aria-label="Position" data-f="position" value="${esc(pos)}" placeholder="Position">
+        <span class="sp"></span>
+        <button class="primary" data-act="add">Add${g.length > 1 ? ` (${g.length} emails)` : ""}</button>
+        <button data-act="dismiss">Not relevant</button>
+      </div>
+      <ul>${g.slice(0, 3).map((s) => { const c = CAT[s.category] || ["Email", "var(--neutral)", "•"];
+        return `<li><span class="pill"><i style="background:${c[1]}">${c[2]}</i>${c[0]}</span><b>${day(s.received_at)}</b>
+          ${s.round ? `→ ${esc(s.round)} ·` : ""} ${esc(s.subject)}
+          ${s.thread_id ? `<a href="${gmail(s.thread_id)}" target="_blank" rel="noopener">open</a>` : ""}</li>`; }).join("")}${g.length > 3 ? `<li>+ ${g.length - 3} more email${g.length > 4 ? "s" : ""} from them</li>` : ""}</ul>
+    </div>`;
+  }).join("") + (gs.length > show.length ? `<button type="button" id="moreSugg">Show all ${gs.length}</button>` : "");
+  if ($("moreSugg")) $("moreSugg").onclick = () => { showAllSugg = true; renderSuggestions(); };
+  $("suggList").querySelectorAll(".group").forEach((box) => {
+    const co = box.querySelector("input[data-f=company]"), pos = box.querySelector("input[data-f=position]");
+    autocomplete(co, histFor("Company"));
+    autocomplete(pos, histFor("Position", () => co.value));
+  });
+}
+$("suggList").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-act]"); if (!b) return;
+  const box = b.closest(".group"), v = {};
+  box.querySelectorAll("input[data-f]").forEach((i) => (v[i.dataset.f] = i.value.trim()));
+  if (b.dataset.act === "add" && !v.company) { alert("Type the company name first."); return; }
+  b.disabled = true;
+  if (await api("/api/suggestion", { ids: box.dataset.ids.split(","), action: b.dataset.act, ...v })) await load();
+  else b.disabled = false;
+});
+
+// ---------- companies ----------
+function visible() {
+  const show = $("show").value, q = $("q").value.trim().toLowerCase();
+  return DATA.apps
+    .filter((a) => show === "all" || (show === "active" ? ["in_process", "selected"].includes(a.outcome) : a.outcome === show))
+    .filter((a) => !q || [a.company, a.position, a.email, a.reason, ...a.rounds.map((r) => r.name)].join(" ").toLowerCase().includes(q))
+    .sort((a, b) => ORDER[a.outcome] - ORDER[b.outcome] || lastDate(b).localeCompare(lastDate(a)));
+}
+const lastDate = (a) => [a.sent_at, a.status_at, ...a.rounds.map((r) => r.date || "")].sort().pop() || "";
+
+const CARD_PAGE = 50;
+let shownCards = CARD_PAGE, lastCardKey = "";
+function renderJobs() {
+  const all = visible();
+  const key = $("show").value + "|" + $("q").value;
+  if (key !== lastCardKey) { shownCards = CARD_PAGE; lastCardKey = key; }
+  const list = all.slice(0, shownCards), left = all.length - list.length;
+  const hint = !DATA.apps.length
+    ? `No applications yet. Open the <a href="/">Overview</a> page to fill your tracker from Gmail, or click <b>+ Add company</b> above.`
+    : $("show").value === "active" && !list.length
+    ? `Nothing in process yet. Pick <b>All companies</b> above to see every application, or add a round to one.` : "No companies match.";
+  $("jobs").innerHTML = (list.map(job).join("") || `<div class="card empty">${hint}</div>`) + (left > 0
+    ? `<div class="more-rows">Showing ${list.length} of ${all.length} · <button type="button" data-morecards="1">Show ${Math.min(CARD_PAGE, left)} more</button></div>` : "");
+}
+function splitReason(o, reason) {
+  const r = reason || "", tag = (REASONS[o] || []).find((t) => r === t || r.startsWith(t + ": "));
+  return tag ? [tag, r.slice(tag.length + 2)] : ["", r];
+}
+function reasonForm(a, o) {
+  const [tag, details] = splitReason(o, a.outcome === o ? a.reason : "");
+  return `<div class="reason-form" data-o="${o}" data-tag="${esc(tag)}">
+    <div class="rf-title">${o === "other" ? "What is wrong with this one? Pick one or type it" : "Why is it not relevant? (optional)"}</div>
+    <div class="chips">${REASONS[o].map((t) => `<button type="button" class="chip" data-chip="${esc(t)}" aria-pressed="${t === tag}">${esc(t)}</button>`).join("")}</div>
+    <input data-reason aria-label="Details" maxlength="250" value="${esc(details)}"
+      placeholder="${o === "other" ? "Details, e.g. asked for a ₹5,000 training fee" : "Details, e.g. they want Java / 3+ years"}">
+    <div class="rf-actions"><button type="button" class="primary" data-reason-save>Save</button>
+      <button type="button" data-reason-cancel>Cancel</button></div>
+  </div>`;
+}
+function reasonLine(a) {
+  if (!["not_relevant", "other"].includes(a.outcome)) return "";
+  const label = a.outcome === "other" ? "Other" : "Not relevant";
+  return `<div class="reason-line ${a.outcome}"><b>${label}:</b> ${a.reason ? esc(a.reason) : "no reason given"}
+    <button type="button" class="link" data-reason-edit="${a.outcome}">${a.reason ? "Edit" : "Add reason"}</button></div>`;
+}
+function job(a) {
+  const done = a.rounds.filter((r) => r.result === "cleared").length;
+  const isOpen = open.has(a.id) || a.rounds.length > 0;
+  const editing = reasonFor && reasonFor.id === a.id, shown = editing ? reasonFor.outcome : a.outcome;
+  return `<article class="job" id="app-${a.id}" data-id="${a.id}">
+    <div class="job-head">
+      <div class="who">
+        <div class="co">${esc(a.company)}</div>
+        <div class="pos">${esc(a.position)}</div>
+        <div class="meta">applied ${day(a.sent_at)}${a.source && a.source !== "jobx" ? ` · via ${esc(a.source)}` : " · via Jobx email"}${a.email ? ` · ${esc(a.email)}` : ""}</div>
+      </div>
+      <div class="outcome" role="radiogroup" aria-label="Selected or not at ${esc(a.company)}">
+        ${OUTCOMES.map(([v, l]) => `<label class="${v === shown ? "on" : ""}" data-v="${v}">
+          <input type="radio" name="o${a.id}" value="${v}" ${v === shown ? "checked" : ""}><span>${l}</span></label>`).join("")}
+      </div>
+    </div>
+    ${editing ? reasonForm(a, reasonFor.outcome) : reasonLine(a)}
+    ${a.rounds.length ? `<div class="prog"><span class="steps" aria-hidden="true">${a.rounds.map((r) => `<i class="${r.result}" title="${esc(r.name)}: ${RESULTS[r.result]}"></i>`).join("")}</span>
+      <b>${done} of ${a.rounds.length}</b> rounds cleared${a.rounds.some((r) => r.result === "scheduled") ? " · next: " + esc(a.rounds.find((r) => r.result === "scheduled").name) : ""}</div>` : ""}
+    ${isOpen ? roundsTable(a) : `<button type="button" class="togglerounds" data-open="${a.id}">+ Add round</button>`}
+  </article>`;
+}
+function roundsTable(a) {
+  const opts = (sel) => Object.entries(RESULTS).map(([v, l]) => `<option value="${v}" ${v === sel ? "selected" : ""}>${l}</option>`).join("");
+  return `<table class="rounds"><thead><tr><th class="n">#</th><th>Round</th><th class="dt">Date</th><th class="res">Result</th><th>Notes</th><th class="x"></th></tr></thead><tbody>
+    ${a.rounds.map((r, i) => `<tr data-round="${r.id}">
+      <td class="n">${i + 1}</td>
+      <td><input aria-label="Round name" data-k="name" value="${esc(r.name)}" list="roundNames">
+        ${r.source === "email" ? `<span class="src-email" title="${esc(r.subject || "")}">found in email</span>` : ""}</td>
+      <td class="dt"><input type="date" aria-label="Date" data-k="date" value="${esc(r.date || "")}"></td>
+      <td class="res"><select aria-label="Result" data-k="result">${opts(r.result)}</select></td>
+      <td><input aria-label="Notes" data-k="notes" value="${esc(r.notes || "")}" placeholder="e.g. DSA + project questions"></td>
+      <td class="x"><button class="del" data-del="${r.id}" aria-label="Delete round ${esc(r.name)}">×</button></td>
+    </tr>`).join("")}
+    <tr class="addrow"><td class="n">${a.rounds.length + 1}</td>
+      <td><input aria-label="New round name" data-new="name" list="roundNames" placeholder="${a.rounds.length ? "Next round, e.g. HR round" : "e.g. Online assessment"}"></td>
+      <td class="dt"><input type="date" aria-label="New round date" data-new="date"></td>
+      <td class="res"><select aria-label="New round result" data-new="result">${opts("scheduled")}</select></td>
+      <td><input aria-label="New round notes" data-new="notes" placeholder="Notes (optional)"></td>
+      <td class="x"><button class="primary" data-add="${a.id}" style="min-height:32px;padding:4px 10px">Add</button></td>
+    </tr></tbody></table>`;
+}
+
+$("jobs").addEventListener("change", async (e) => {
+  const t = e.target;
+  if (t.type === "radio") {
+    const id = t.closest(".job").dataset.id;
+    const a = DATA.apps.find((x) => String(x.id) === id);
+    if (REASONS[t.value]) { openReason(a.id, t.value); return; }   // ask why before saving
+    if (reasonFor && reasonFor.id === a.id) reasonFor = null;
+    const note = t.value === "selected" ? "Marked selected" : t.value === "not_selected" ? "Marked not selected" : null;
+    if (await api("/api/outcome", { id, outcome: t.value, note })) { a.outcome = t.value; await load(); }
+    return;
+  }
+  const tr = t.closest("tr[data-round]");
+  if (tr && t.dataset.k) {
+    if (t.dataset.k === "name" && !t.value.trim()) return;
+    await api("/api/round", { action: "update", id: tr.dataset.round, [t.dataset.k]: t.value });
+    if (t.dataset.k === "result" || t.dataset.k === "date") await load();
+  }
+});
+function openReason(id, outcome) {
+  reasonFor = { id: Number(id), outcome };
+  renderJobs();
+  document.querySelector(`#app-${id} [data-reason]`)?.focus();
+}
+$("jobs").addEventListener("keydown", (e) => {
+  if (!e.target.matches("[data-reason]")) return;
+  if (e.key === "Enter") { e.preventDefault(); e.target.closest(".reason-form").querySelector("[data-reason-save]").click(); }
+  if (e.key === "Escape") e.target.closest(".reason-form").querySelector("[data-reason-cancel]").click();
+});
+$("jobs").addEventListener("click", async (e) => {
+  const ed = e.target.closest("[data-reason-edit]");
+  if (ed) { openReason(ed.closest(".job").dataset.id, ed.dataset.reasonEdit); return; }
+  const form = e.target.closest(".reason-form");
+  if (form) {
+    const chip = e.target.closest("[data-chip]");
+    if (chip) {   // one pick at a time; click again to unpick
+      const on = chip.getAttribute("aria-pressed") !== "true";
+      form.querySelectorAll("[data-chip]").forEach((c) => c.setAttribute("aria-pressed", "false"));
+      chip.setAttribute("aria-pressed", String(on));
+      form.dataset.tag = on ? chip.dataset.chip : "";
+      form.querySelector("[data-reason]").focus();
+      return;
+    }
+    if (e.target.closest("[data-reason-cancel]")) { reasonFor = null; renderJobs(); return; }
+    const save = e.target.closest("[data-reason-save]");
+    if (save) {
+      const tag = form.dataset.tag, details = form.querySelector("[data-reason]").value.trim();
+      const reason = tag && details ? `${tag}: ${details}` : tag || details;
+      if (form.dataset.o === "other" && !reason) {
+        form.querySelector(".rf-err")?.remove();
+        form.insertAdjacentHTML("beforeend", `<div class="rf-err" role="alert">Pick one above or type what it is.</div>`);
+        form.querySelector("[data-reason]").focus();
+        return;
+      }
+      save.disabled = true;
+      const id = form.closest(".job").dataset.id;
+      if (await api("/api/outcome", { id, outcome: form.dataset.o, reason })) { reasonFor = null; await load(); }
+      else save.disabled = false;
+      return;
+    }
+    return;
+  }
+  if (e.target.closest("[data-morecards]")) { shownCards += CARD_PAGE; renderJobs(); return; }
+  const o = e.target.closest("[data-open]");
+  if (o) { open.add(Number(o.dataset.open)); renderJobs(); document.querySelector(`#app-${o.dataset.open} [data-new=name]`)?.focus(); return; }
+  const d = e.target.closest("[data-del]");
+  if (d) { if (confirm("Delete this round?") && await api("/api/round", { action: "delete", id: d.dataset.del })) await load(); return; }
+  const add = e.target.closest("[data-add]");
+  if (add) {
+    const row = add.closest("tr"), v = {};
+    row.querySelectorAll("[data-new]").forEach((i) => (v[i.dataset.new] = i.value.trim()));
+    if (!v.name) { row.querySelector("[data-new=name]").focus(); return; }
+    add.disabled = true;
+    if (await api("/api/round", { action: "add", app_id: add.dataset.add, ...v })) { open.add(Number(add.dataset.add)); await load(); }
+    else add.disabled = false;
+  }
+});
+$("jobs").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.target.dataset.new) { e.preventDefault(); e.target.closest("tr").querySelector("[data-add]").click(); }
+});
+$("show").addEventListener("input", renderJobs);
+$("q").addEventListener("input", () => { renderJobs(); renderSuggestions(); });
+autocomplete($("q"), hist);
+
+// add-company form: suggestions + a warning when the company is already tracked
+const form = $("companyForm");
+autocomplete(form.company, histFor("Company"), { onPick: knownCheck });
+autocomplete(form.position, histFor("Position", () => form.company.value));
+autocomplete(form.email, histFor("Email", () => form.company.value));
+form.company.addEventListener("input", knownCheck);
+function knownCheck() {
+  const c = form.company.value.trim().toLowerCase();
+  const same = c ? DATA.apps.filter((a) => a.company.toLowerCase() === c) : [];
+  const hint = $("knownCompany");
+  hint.hidden = !same.length;
+  hint.innerHTML = same.length ? `You already track ${esc(same[0].company)}: ` + same.map((a) =>
+    `<a href="#app-${a.id}" data-jump="${a.id}">${esc(a.position)} (${OUTCOMES.find((o) => o[0] === a.outcome)[1]})</a>`).join(", ") +
+    `. Add a round there instead, or save this if it is a different job.` : "";
+}
+$("knownCompany").addEventListener("click", (e) => {
+  const j = e.target.closest("[data-jump]"); if (!j) return;
+  e.preventDefault(); $("show").value = "all"; renderJobs();
+  const el = $("app-" + j.dataset.jump); el?.scrollIntoView({ block: "center" });
+  el?.classList.add("flash"); setTimeout(() => el?.classList.remove("flash"), 1800);
+});
+
+// ---------- add company ----------
+$("addCompanyBtn").onclick = () => { const p = $("addCompany"); p.hidden = !p.hidden;
+  $("addCompanyBtn").setAttribute("aria-expanded", String(!p.hidden)); if (!p.hidden) $("companyForm").company.focus(); };
+$("cancelCompany").onclick = () => { $("addCompany").hidden = true; $("addCompanyBtn").setAttribute("aria-expanded", "false"); };
+$("companyForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const v = Object.fromEntries(new FormData(e.target));
+  const r = await api("/api/company", v);
+  if (!r) return;
+  e.target.reset(); $("addCompany").hidden = true; $("knownCompany").hidden = true;
+  open.add(r.id); $("show").value = "all"; await load();
+  const el = $("app-" + r.id); el?.scrollIntoView({ block: "center" }); el?.querySelector("[data-new=name]")?.focus();
+});
+
+// ---------- theme ----------
+function paintThemeBtn() { const d = document.documentElement.dataset.theme === "dark";
+  $("themeBtn").textContent = d ? "☀  Light mode" : "☾  Dark mode"; }
+$("themeBtn").addEventListener("click", () => { const r = document.documentElement;
+  r.dataset.theme = r.dataset.theme === "dark" ? "light" : "dark";
+  localStorage.setItem("jobx-theme", r.dataset.theme); paintThemeBtn(); });
+paintThemeBtn();
+
+// remember the Show choice when the page is refreshed (only in this browser)
+try { const s = localStorage.getItem("jobx-progress-show");
+  if (s && [...$("show").options].some((o) => o.value === s)) $("show").value = s; } catch {}
+$("show").addEventListener("input", () => { try { localStorage.setItem("jobx-progress-show", $("show").value); } catch {} });
+load().then(() => {
+  const m = location.hash.match(/^#app-(\d+)$/);
+  if (m) { $("show").value = "all"; renderJobs();
+    if (!$("app-" + m[1])) { shownCards = Infinity; renderJobs(); }   // card is further down the list
+    const el = $("app-" + m[1]);
+    if (el) { el.scrollIntoView({ block: "center" }); el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1800); } }
+});
+</script>
+</body>
+</html>

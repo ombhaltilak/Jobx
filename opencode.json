@@ -1,0 +1,26 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
+  "default_agent": "jobmail",
+  "permission": {
+    "edit": "ask",
+    "bash": "ask",
+    "webfetch": "ask",
+    "question": "allow",
+    "send_email": "ask",
+    "read": {
+      "*": "allow",
+      ".env": "deny",
+      "*.env": "deny"
+    },
+    "skill": "allow",
+    "tracker_update": "ask",
+    "tracker_refresh": "ask",
+    "learn": "ask",
+    "resume_build": "ask",
+    "save_draft": "ask",
+    "schedule_email": "ask",
+    "doc_build": "ask",
+    "github_sync": "ask"
+  }
+}
